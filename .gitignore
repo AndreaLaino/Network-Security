@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+**/certs/*.key
+.venv/
+.tor/
+.tor_windows/
+onion_windows.zip
+.DS_Store
