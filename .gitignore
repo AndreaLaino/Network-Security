@@ -6,3 +6,6 @@ __pycache__/
 .tor_windows/
 onion_windows.zip
 .DS_Store
+
+# Word temp/lock files
+~$*

@@ -1,6 +1,6 @@
 import subprocess
 
-CAPTURE_FILE = "capture-7_2.pcap"
+CAPTURE_FILE = "capture-7.pcap"
 TARGET_DOMAIN = "syncbridge.example"
 TSHARK = "/Applications/Wireshark.app/Contents/MacOS/tshark"
 
