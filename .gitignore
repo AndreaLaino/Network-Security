@@ -9,3 +9,7 @@ onion_windows.zip
 
 # Word temp/lock files
 ~$*
+
+# OS/editor cruft
+Thumbs.db
+*.swp
