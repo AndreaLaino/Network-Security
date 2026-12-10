@@ -27,6 +27,8 @@ replayed:
 
 (full ANonce `9ed54551c0a28b37ff10b5e35ec4f60b3e8965baa2603eec65c995e723f7911a`)
 
+I use the ricivever address found in these 2 frames
+
 ```wireshark
 wlan.ta == f0:18:98:b3:ea:c5 && wlan.fc.protected == 1
 ```
@@ -44,6 +46,9 @@ I picked the two frames to XOR — same TA, same PN and key index, so same keyst
 | --- | --- | --- | --- | --- |
 | 190 | before the attack | 12 | 0 | `expense-form.txt` (known plaintext P₁) |
 | 385 | after the attack | 12 | 0 | the login (unknown plaintext P₂) |
+
+Same TA, same PN, same key index means the AP encrypted both with the exact same keystream.
+I just needed one frame where I already knew the content and one where I didn't. Frame 190 carries `expense-form.txt`, a file I had (my known plaintext), and frame 385 carries the login I wanted to read. Reusing the keystream on both is what lets me XOR them and get the password out.
 
 ## Recovering the password (script)
 

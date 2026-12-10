@@ -28,43 +28,26 @@ FLAG
 Submit"""
 
 from pathlib import Path
-import struct
+from scapy.all import rdpcap, Dot11, Dot11CCMP
 
 
 FORM = Path('expense-form.txt')
 PCAP = Path('capture-7.pcap')
 
-def read_pcap(path):
-    raw = path.read_bytes()
-    if raw[:4] != b'\xd4\xc3\xb2\xa1':
-        raise ValueError('Questo script richiede un PCAP little-endian (microsecondi)')
-    if struct.unpack_from('<I', raw, 20)[0] != 127:
-        raise ValueError('Questo script richiede frame 802.11 con Radiotap')
-    offset = 24
-    frames = []
-    while offset < len(raw):
-        ts_sec, ts_usec, captured_len, original_len = struct.unpack_from('<IIII', raw, offset)
-        offset += 16
-        frames.append(raw[offset:offset + captured_len])
-        offset += captured_len
-    return frames
+def encrypted_payload(pkt):
+    dot11 = pkt[Dot11]
+    # Frame Data cifrato (Protected), non WDS: wlan.ta = addr2.
+    assert dot11.type == 2 and dot11.FCfield.protected
+    assert not (dot11.FCfield.to_DS and dot11.FCfield.from_DS)
+    ccmp = pkt[Dot11CCMP]
+    # Il PN a 48 bit e' sparso nel CCMP header (i byte 2-3 sono riservati).
+    pn = (ccmp.PN0 | ccmp.PN1 << 8 | ccmp.PN2 << 16 |
+          ccmp.PN3 << 24 | ccmp.PN4 << 32 | ccmp.PN5 << 40)
+    # Dot11CCMP.data e' gia' il corpo dopo il CCMP header; esclude il MIC (8 byte).
+    ciphertext = ccmp.data[:-8]
+    return dot11.addr2, pn, ciphertext
 
-def encrypted_payload(frame):
-    radiotap_length = struct.unpack_from('<H', frame, 2)[0]
-    wifi = frame[radiotap_length:]
-    fc = struct.unpack_from('<H', wifi, 0)[0]
-    # Nei frame 190 e 385 si usa l'header 802.11 Data non-QoS di 24 byte.
-    assert ((fc >> 2) & 3) == 2 and ((fc >> 4) & 15) == 0
-    assert fc & 0x4000  # Protected
-    assert not (fc & 0x0300 == 0x0300)
-    transmitter = wifi[10:16]
-    ccmp = wifi[24:32]
-    pn = (ccmp[0] | ccmp[1] << 8 | ccmp[4] << 16 |
-          ccmp[5] << 24 | ccmp[6] << 32 | ccmp[7] << 40)
-    ciphertext = wifi[32:-8]  # esclude header 802.11, CCMP header e MIC
-    return transmitter, pn, ciphertext
-
-frames = read_pcap(PCAP)
+frames = rdpcap(str(PCAP))
 ta1, pn1, c1 = encrypted_payload(frames[190 - 1])
 ta2, pn2, c2 = encrypted_payload(frames[385 - 1])
 assert ta1 == ta2 and pn1 == pn2 == 12
