@@ -1,3 +1,32 @@
+"""
+TCP: line-based server
+
+Build a TCP server listening on port 9001 that implements a small text protocol.
+
+Protocol rules
+
+Every command and every response is a line terminated by \n. Commands are uppercase.
+Each command gets exactly one response, in the same order.
+A connection can carry many commands: the server keeps listening until the client closes it.
+Text, keys and values are printable ASCII.
+1. Basic commands
+
+PING → PONG
+ECHO <text> → <text> (everything after the first space, spaces included)
+unknown command → ERR
+2. Key-value store
+
+SET <key> <value> → OK (the key has no spaces, the value is the rest of the line; a new SET overwrites)
+GET <key> → the value, or NOT_FOUND
+SET without a value or GET without a key → ERR
+Stored values must be visible from every connection.
+
+3. Framing and concurrency
+
+Several commands may arrive in a single TCP segment, and a command may arrive split across several segments.
+The server must handle several clients at the same time.
+"""
+
 import socketserver
 import threading            #The server must handle several clients at the same time.
 

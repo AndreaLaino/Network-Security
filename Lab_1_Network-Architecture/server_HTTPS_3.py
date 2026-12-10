@@ -1,5 +1,19 @@
 #!/usr/bin/env python3
-"""HTTP/3 over UDP and HTTPS over TCP, both listening on port 4433."""
+"""HTTP/3: QUIC
+
+Build an HTTP/3 server on port 4433 UDP, alongside a classic HTTPS server on port 4433 TCP. Remember to open the UDP port in your firewall.
+
+The certificate is self-signed and must contain the name server.netsec.lab among its DNS Subject Alternative Names (the checker sends it as SNI); it must be currently valid.
+
+1. HTTP/3 response
+GET / over HTTP/3 (QUIC, ALPN h3) → 200
+2. Alt-Svc and negotiated protocol
+Over TCP, GET / → 200 with the header Alt-Svc: h3=":4433"
+GET /proto → plain text body with the protocol of the request: HTTP/3 over QUIC, HTTP/1.1 or HTTP/2 over TCP
+3. Concurrent streams
+POST /hash → 200 with the SHA-256 of the received body, in hexadecimal
+The checker sends several requests in parallel on the same QUIC connection, with bodies of up to 256 KB.
+"""
 
 import asyncio
 from dataclasses import dataclass, field

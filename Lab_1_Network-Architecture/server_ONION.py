@@ -1,5 +1,19 @@
 #!/usr/bin/env python3
-"""Publish an authorized v3 onion service and a VPN proof endpoint on 8090."""
+"""Onion: hidden service
+
+Publish a v3 onion service with Tor and enter its address below. Start Tor a few minutes before running the test: publishing the service can take 1–2 minutes.
+
+1. Onion site
+GET http://<address>.onion/ → 200
+2. Proof of ownership
+POST http://<address>.onion/claim with a token in the body (plain text) → 200
+GET http://<your VPN IP>:8090/claim → the last token received, as plain text
+The onion service and port 8090 on your VPN address must therefore share their state.
+
+3. Client authorization
+The service must be reachable only by authorized clients: enable v3 client authorization with the course public key (netsec.auth, in the attachments), to be copied into the authorized_clients directory of the service.
+A client without the key must be rejected; the checker uses the course key for parts 1 and 2.
+"""
 
 import argparse
 import base64

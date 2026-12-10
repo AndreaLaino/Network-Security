@@ -1,5 +1,24 @@
 #!/usr/bin/env python3
-"""HTTP mini API with an in-memory notes resource on port 8080."""
+"""
+HTTP: mini API
+
+Build an HTTP server listening on port 8080.
+
+1. Routing
+GET / → 200
+any other path → 404
+2. JSON echo
+GET /echo?msg=<text> → 200 with Content-Type: application/json and body {"msg": "<text>"}, where <text> is the decoded value of the parameter.
+3. REST resource /notes
+POST /notes with JSON body {"text": "..."} and Content-Type: application/json → 201 with {"id": <integer>}
+GET /notes/<id> → 200 with {"id": <id>, "text": "..."}
+DELETE /notes/<id> → 204; from then on the note no longer exists
+missing note or non-numeric id → 404
+unsupported method on /notes (e.g. PUT) → 405
+malformed JSON, missing or non-string text → 400
+Content-Type other than application/json → 415
+JSON responses must have Content-Type: application/json.
+"""
 
 import json
 import threading

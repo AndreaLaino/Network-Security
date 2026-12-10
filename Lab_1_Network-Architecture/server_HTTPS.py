@@ -1,5 +1,20 @@
 #!/usr/bin/env python3
-"""HTTPS sessions on 8443 and course-CA client authentication on 8444."""
+"""
+HTTPS: TLS, session and mTLS
+✕
+Build an HTTPS server. The server certificate is self-signed and must contain the name server.netsec.lab among its DNS Subject Alternative Names: the checker connects to your VPN address using that name (SNI). The certificate must be currently valid.
+
+1. TLS server — port 8443
+GET / → 200
+2. Login with a session cookie — port 8443
+POST /login with JSON body {"user": "<name>", "password": "netsec"} → 200 and a session cookie with the Secure and HttpOnly attributes
+wrong password → 401, without setting any cookie
+GET /me with the cookie → 200 and {"user": "<name>"}; without a valid cookie → 401
+3. Client certificate authentication (mTLS) — port 8444
+Use the same server certificate.
+Accept only clients with a certificate signed by the course CA (ca.crt, in the attachments): a client without a certificate or with a certificate from another CA must be rejected.
+GET /whoami → 200 with the Common Name (CN) of the client certificate as a plain text body.
+"""
 
 from contextlib import ExitStack
 from http.cookies import CookieError, SimpleCookie
