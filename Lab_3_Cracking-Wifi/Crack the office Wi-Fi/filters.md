@@ -2,22 +2,22 @@
 
 ## Cracking the passphrase (hashcat)
 
-The passphrase is "Acme" + six digits, so I went with a mask attack:
+The passphrase is "Acme" followed by six digits, so I used a mask attack:
 
 ```bash
 hcxpcapngtool -o capture-7.hc22000 capture-7.pcap
 hashcat -m 22000 -a 3 capture-7.hc22000 'Acme?d?d?d?d?d?d'
 ```
 
-It gave me two candidates, Acme676196 and Acme619650, one per network. I didn't know yet
-which was the real one, so I moved to Wireshark to tell them apart.
+Hashcat found two candidates, Acme676196 and Acme619650, one for each network. To find the
+correct one I used Wireshark.
 
 ## Filters
 
 ```wireshark
 eapol
 ```
-I filtered the handshakes:
+I applied the eapol filter to see the handshakes:
 
 | No | Time | Source | Destination | Protocol | Length | Info |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -40,17 +40,17 @@ I filtered the handshakes:
 | 1132 | 53.917805 | HewlettPacka_c1:76:... | Apple_9c:e0:0c | EAPOL | 195 | Key (Message 3 of 4) |
 | 1133 | 53.921805 | Apple_9c:e0:0c | HewlettPacka_c1:76:... | EAPOL | 139 | Key (Message 4 of 4) |
 
-Grouping them by client, I saw three going to an HP AP and one to a Ubiquiti radio that
-isn't office kit — that odd one out is the rogue:
+I grouped them by client: three go to an HP AP and one to a Ubiquiti AP. Since all the others
+use the HP AP, the Ubiquiti one is probably the rogue AP:
 
 | Client | AP | Handshake |
 | --- | --- | --- |
 | Apple_52:4d:ce | HP | only M1–M2, never completes |
 | Apple_1c:88:92 | HP | complete |
-| Apple_33:c8:a6 | Ubiquiti | complete (the odd one out) |
+| Apple_33:c8:a6 | Ubiquiti | complete (different AP) |
 | Apple_9c:e0:0c | HP | complete |
 
-So the attacker's rogue AP was `Ubiquiti_c1:88:7f` (74:83:c2:c1:88:7f).
+So the rogue AP is `Ubiquiti_c1:88:7f` (74:83:c2:c1:88:7f).
 
 ```wireshark
 wlan.bssid == 74:83:c2:c1:88:7f && wlan.fc.type_subtype == 0x08
@@ -58,29 +58,31 @@ wlan.bssid == 74:83:c2:c1:88:7f && wlan.fc.type_subtype == 0x08
 ```wireshark
 wlan.bssid == 00:1a:1e:c1:76:50 && wlan.fc.type_subtype == 0x08
 ```
-Subtype 0x08 is the beacon, so each one showed me the SSID its AP advertises:
+Subtype 0x08 is the beacon, so I used these two filters to read the SSID of each AP:
 
 | BSSID | Vendor | SSID | Role | Passphrase |
 | --- | --- | --- | --- | --- |
 | 00:1a:1e:c1:76:50 | HP | Acme-WiFi | legit (target) | Acme676196 |
 | 74:83:c2:c1:88:7f | Ubiquiti | Acme_WiFi | rogue | Acme619650 |
 
-The names differ only by hyphen vs underscore, so they're two separate networks. My target
-was `Acme-WiFi`, so I kept Acme676196.
-
-```wireshark
-http.request
-```
-Once the traffic was decrypted, packet 1201 was a `POST /api/notes` to `intranet.acme.test`
-whose plaintext payload held the flag.
+The two names differ only by the hyphen and the underscore, so they are two different
+networks. The target was `Acme-WiFi`, so I used Acme676196.
 
 ## Decryption key
 
-I added the passphrase to Wireshark as a wpa-pwd key in `password:SSID` form
+I added the passphrase in Wireshark as a wpa-pwd key in the form `password:SSID`
 (Edit > Preferences > Protocols > IEEE 802.11 > Decryption keys):
 
 ```
 wpa-pwd : Acme676196:Acme-WiFi
 ```
+
+## Decrypted traffic
+
+```wireshark
+http.request
+```
+After the decryption, packet 1201 was a `POST /api/notes` to `intranet.acme.test`, and its
+plaintext payload contained the flag.
 
 Flag: netsec{81633e18c549f8cab9462eedef7edd0f}
