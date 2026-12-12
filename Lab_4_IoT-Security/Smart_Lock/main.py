@@ -22,11 +22,64 @@ If the lock accepts the frame it sends NOTIFY 0x<status handle> <status frame> a
 Useful Wireshark filters and fields: btatt, btatt.opcode, btatt.handle, btatt.value, btle.access_address.
 
 """
-import socket, zlib
+import socket, zlib, shutil, subprocess
+from pathlib import Path
 
-KS = bytes.fromhex("5f8fa92578f255e2aafe0c")  # keystream (da Wireshark)
-counter = 738                                   # max counter visto (da Wireshark)
+PCAP = Path(__file__).with_name("capture-7.pcap")
 
+# (opcode, handle) -> ruolo del frame, dai btatt della cattura
+ROLES = {("0x0b", "0x0038"): "counter",
+         ("0x1b", "0x0030"): "challenge",
+         ("0x12", "0x0033"): "command",
+         ("0x1b", "0x0035"): "status"}
+
+
+def xor(a, b):
+    return bytes(x ^ y for x, y in zip(a, b))
+
+
+def find_tshark():
+    t = shutil.which("tshark")
+    if t:
+        return t
+    mac = "/Applications/Wireshark.app/Contents/MacOS/tshark"
+    if Path(mac).is_file():
+        return mac
+    raise SystemExit("serve tshark: installa Wireshark")
+
+
+def read_sessions():
+    cmd = [find_tshark(), "-r", str(PCAP), "-Y", "btatt", "-T", "fields",
+           "-e", "btle.access_address", "-e", "btatt.opcode",
+           "-e", "btatt.handle", "-e", "btatt.value"]
+    out = subprocess.check_output(cmd, text=True)
+    sessions = {}
+    for line in out.splitlines():
+        addr, opcode, handle, value = line.split("\t")
+        role = ROLES.get((opcode, handle))
+        if role and value:
+            sessions.setdefault(addr, {})[role] = bytes.fromhex(value.replace(":", ""))
+    return [s for s in sessions.values() if len(s) == 4]  # solo connessioni complete
+
+
+def recover_key(s):
+    ctr = int.from_bytes(s["counter"], "little") + 1   # il comando usa (counter letto + 1)
+    key = bytes([s["status"][0] ^ 0x00])               # status di successo = 0x00
+    key += xor(s["command"][1:3], ctr.to_bytes(2, "little"))
+    key += xor(s["command"][3:7], s["challenge"])
+    header = xor(s["command"][:7], key)                # opcode|counter|challenge in chiaro
+    key += xor(s["command"][7:], (zlib.crc32(header) & 0xFFFFFFFF).to_bytes(4, "little"))
+    return key
+
+
+# --- analisi della cattura: ricavo chiave e counter di partenza ---
+sessions = read_sessions()
+KS = recover_key(sessions[0])                          # keystream XOR della serratura
+counter = max(int.from_bytes(xor(s["command"], KS)[1:3], "little") for s in sessions)
+print("keystream:", KS.hex())
+print("counter piu' alto visto:", counter)
+
+# --- app finta: rispondo al checker in tempo reale ---
 srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 srv.bind(("0.0.0.0", 9101))
@@ -41,7 +94,7 @@ while True:
     counter += 1
     head = bytes([0x01]) + counter.to_bytes(2, "little") + challenge   # op|ctr|challenge
     plain = head + (zlib.crc32(head) & 0xFFFFFFFF).to_bytes(4, "little")  # + CRC-32
-    frame = bytes(a ^ b for a, b in zip(plain, KS))                    # XOR keystream
+    frame = xor(plain, KS)                                             # XOR keystream
 
     f.write(f"WRITE 0x0033 {frame.hex()}\n".encode())
     f.flush()

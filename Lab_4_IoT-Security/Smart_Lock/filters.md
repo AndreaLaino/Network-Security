@@ -27,13 +27,15 @@ To see a single connection I added its access address, for example
 `btle.access_address == 0x638c0917 && btatt`. The value in each row is the `btatt.value`
 field, which is the field the scripts extract with tshark.
 
-## Scripts
+## Script
 
-After this I did the analysis in Python instead of Wireshark.
+After this I did the analysis in Python instead of Wireshark. I put everything in a single
+`main.py`: when it starts it reads the capture and recovers the key and the counter, then it
+listens for the checker.
 
 The command frame is `opcode(1) | counter(2) | challenge(4) | CRC-32(4)`, 11 bytes in total,
 and the "encryption" is just a fixed 11-byte XOR key. Some fields are also sent in cleartext,
-so I used `analyze_capture.py` to recover the key byte by byte:
+so the script recovers the key byte by byte:
 
 | Key bytes | Recovered from |
 | --- | --- |
@@ -45,9 +47,9 @@ so I used `analyze_capture.py` to recover the key byte by byte:
 The full key is `5f 8f a9 25 78 f2 55 e2 aa fe 0c`. The decrypted opcodes were 0x01 (unlock)
 and 0x02 (lock), and the highest counter in the capture was 738.
 
-`main.py` is my fake app: it listens on 9101/tcp, reads the live challenge from the NOTIFY
-line, builds `opcode|counter|challenge|CRC-32` with opcode 0x01, XORs it with the key and
-sends it back as a WRITE on 0x0033, with the counter always above 738. The lock accepted both
-unlock frames and the checker returned the flag.
+Then the same `main.py` is my fake app: it listens on 9101/tcp, reads the live challenge from
+the NOTIFY line, builds `opcode|counter|challenge|CRC-32` with opcode 0x01, XORs it with the
+key and sends it back as a WRITE on 0x0033, with the counter always above 738. The lock
+accepted both unlock frames and the checker returned the flag.
 
-Flag: netsec{cr32_1s_n0t_4_m4c_ee8b767d}
+Flag: netsec{cr32_1s_n0t_4_m4c_8c63a273}
